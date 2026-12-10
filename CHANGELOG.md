@@ -14,6 +14,18 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: Wire the observation scripts' endpoints through `CLAUDE_ENV` and align the Config allowlist, image and prose with the four scripts that exist [drops the non-existent `pod-logs.sh` entry, adds `git` to the runtime image, and adds `pkg/scripts/consistency_test.go` to fail `make test` when the allowlist, the scripts on disk and the docs disagree]
 - feat: Route `defect-diagnose` tasks to the three-phase diagnoser with the verdict gate and heading rule wrapped around each phase, retire the generic `llm` task type, and document the operator-supplied `service_repo.<service>` mapping [proves the wired chain end to end against a fake model, covering the happy path, confidence escalations, line-guard and `defect_id` rejections, and forged headings in every phase]
 
+## v0.2.5
+
+- chore: update go module dependencies
+
+## v0.2.4
+
+- chore: update Go to 1.27.5 and github.com/bborbe/agent to v0.151.0, github.com/bborbe/cqrs to v0.6.19, github.com/bborbe/errors to v1.7.2, github.com/bborbe/kafka to v1.30.6, github.com/bborbe/sentry to v1.11.3, github.com/bborbe/service to v1.12.3, github.com/bborbe/time to v1.27.31, github.com/bborbe/vault-cli to v0.209.0, github.com/onsi/ginkgo/v2 to v2.36.0, github.com/onsi/gomega to v1.45.0
+
+## v0.2.3
+
+- chore: update go module dependencies
+
 ## v0.2.2
 
 - chore: remove orphaned section comments left in `.trivyignore` by the stale-ignore sweep
