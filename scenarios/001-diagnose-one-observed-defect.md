@@ -16,7 +16,7 @@
    ```bash
    SLUG="<short-slug>"
    DEFECT_ID="defect-$(date +%Y%m%d)-${SLUG}"
-   cat > ~/Documents/Obsidian/Personal/"25 Tasks/Defect ${SLUG}.md" <<EOF
+   cat > ~/Documents/Obsidian/private-personal/"25 Tasks/Defect ${SLUG}.md" <<EOF
    ---
    task_type: defect-diagnose
    assignee: defect-diagnoser-agent
