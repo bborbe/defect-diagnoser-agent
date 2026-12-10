@@ -8,3 +8,5 @@
 /.dark-factory.lock
 /.dark-factory.log
 /agent/repos/
+/prompts/log/
+/specs/log/
