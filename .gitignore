@@ -5,3 +5,8 @@
 /run-task
 /cmd/run-task/run-task
 /vendor
+/.dark-factory.lock
+/.dark-factory.log
+/agent/repos/
+/prompts/log/
+/specs/log/
