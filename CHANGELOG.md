@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix(build): set `GOTOOLCHAIN=auto` in the Dockerfile build stage. `go.mod` declares `go 1.27.5` while the stage pinned `golang:1.27.4`, and the private registry carries no 1.27.5 tag, so every image build since v0.2.4 failed with `go.mod requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local)`. `make precommit` and CI never caught it because neither builds the image. Task: 51cfe921-7192-4a9a-8867-2c0a204ed3f4
+
 ## v0.3.0
 
 - feat: Add `agent/scripts/repo-clone.sh`, the fourth read-only observation script, cloning a public GitHub repo into the fixed `repos/` directory beside `scripts/` and reporting `clone_path`, `head_sha` and `default_branch` [rejects any reference that is not `owner/name`, resolves the destination with symlinks followed and refuses anything outside `repos/` before git runs or the filesystem is touched, then makes the clone non-writable]
