@@ -1,15 +1,10 @@
 ARG DOCKER_REGISTRY=docker.prod.nuke.benjamin-borbe.de:443
-FROM ${DOCKER_REGISTRY}/golang:1.27.4 AS build
+FROM ${DOCKER_REGISTRY}/golang:1.27.5 AS build
 ARG BUILD_GIT_VERSION=dev
 ARG BUILD_GIT_COMMIT=none
 ARG BUILD_DATE=unknown
 COPY . /workspace
 WORKDIR /workspace
-# go.mod declares go 1.27.5 while the build stage pins golang:1.27.4, and the
-# private registry carries no 1.27.5 tag. GOTOOLCHAIN=auto lets the toolchain
-# fetch the required version instead of failing with
-# "go.mod requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local)".
-ENV GOTOOLCHAIN=auto
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -mod=vendor -ldflags "-s" -a -installsuffix cgo -o /main
 CMD ["/bin/bash"]
 
