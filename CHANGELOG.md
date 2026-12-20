@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.3.2
 
 - fix(build): bump the build stage from `golang:1.27.4` to `golang:1.27.5` (now mirrored in the private registry) and drop the `GOTOOLCHAIN=auto` workaround.
 
