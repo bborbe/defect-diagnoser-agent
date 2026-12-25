@@ -2,9 +2,7 @@ module github.com/bborbe/defect-diagnoser-agent
 
 go 1.27.5
 
-tool (
-	github.com/maxbrunsfeld/counterfeiter/v6
-)
+tool github.com/maxbrunsfeld/counterfeiter/v6
 
 require (
 	github.com/bborbe/agent v0.159.1
