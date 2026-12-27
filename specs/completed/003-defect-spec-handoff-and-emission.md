@@ -1,8 +1,10 @@
 ---
-status: prompted
+status: completed
 approved: "2026-12-26T22:53:55Z"
 generating: "2026-12-26T22:58:00Z"
 prompted: "2026-12-26T23:53:19Z"
+verifying: "2026-12-27T01:00:06Z"
+completed: "2026-12-27T01:00:11Z"
 branch: dark-factory/defect-spec-handoff-and-emission
 task: eada1417-a05b-5a22-8765-c782b88c9ce9
 ---
