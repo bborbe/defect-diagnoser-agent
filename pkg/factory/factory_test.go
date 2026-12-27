@@ -31,6 +31,7 @@ var _ = Describe("CreateAgentProvider", func() {
 			claudelib.ClaudeModel("sonnet"),
 			map[string]string{},
 			map[string]string{},
+			map[string]string{},
 		)
 	})
 
@@ -88,7 +89,9 @@ var _ = Describe("CreateAgentProvider", func() {
 		})
 
 		It("error message contains the sorted accepted-types list", func() {
-			Expect(err.Error()).To(ContainSubstring("[defect-diagnose healthcheck oauth-probe]"))
+			Expect(err.Error()).To(
+				ContainSubstring("[defect-diagnose defect-spec healthcheck oauth-probe]"),
+			)
 		})
 	})
 })

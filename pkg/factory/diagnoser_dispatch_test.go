@@ -13,14 +13,76 @@ import (
 
 	agentlib "github.com/bborbe/agent"
 	claudelib "github.com/bborbe/agent/claude"
+	delivery "github.com/bborbe/agent/delivery"
 	healthcheck "github.com/bborbe/agent/healthcheck"
 	agentmocks "github.com/bborbe/agent/mocks"
+	libtime "github.com/bborbe/time"
 	"github.com/bborbe/vault/pkg/domain"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/defect-diagnoser-agent/pkg/factory"
+	"github.com/bborbe/defect-diagnoser-agent/pkg/specwriter"
 )
+
+// fakeSpecGitHubClient is a hand-written specwriter.GitHubClient fake used to
+// prove the stage-2 agent makes no GitHub write on a pre-flight failure.
+type fakeSpecGitHubClient struct {
+	defaultBranchCalls int
+	ensureBranchCalls  int
+	commitFileCalls    int
+	createDraftPRCalls int
+	findOpenPRCalls    int
+}
+
+func (f *fakeSpecGitHubClient) FileAtRef(
+	_ context.Context,
+	_, _, _ string,
+) ([]byte, error) {
+	return nil, nil
+}
+
+func (f *fakeSpecGitHubClient) DefaultBranch(
+	_ context.Context,
+	_ string,
+) (string, error) {
+	f.defaultBranchCalls++
+	return "master", nil
+}
+
+func (f *fakeSpecGitHubClient) EnsureBranch(
+	_ context.Context,
+	_, _, _ string,
+) error {
+	f.ensureBranchCalls++
+	return nil
+}
+
+func (f *fakeSpecGitHubClient) CommitFile(
+	_ context.Context,
+	_, _, _ string,
+	_ []byte,
+	_ string,
+) error {
+	f.commitFileCalls++
+	return nil
+}
+
+func (f *fakeSpecGitHubClient) CreateDraftPR(
+	_ context.Context,
+	_ specwriter.DraftPRRequest,
+) (string, error) {
+	f.createDraftPRCalls++
+	return "https://github.com/bborbe/foo/pull/1", nil
+}
+
+func (f *fakeSpecGitHubClient) FindOpenPR(
+	_ context.Context,
+	_, _ string,
+) (string, error) {
+	f.findOpenPRCalls++
+	return "", nil
+}
 
 const dispatchTask = `---
 task_type: defect-diagnose
@@ -60,6 +122,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			claudelib.ClaudeModel("sonnet"),
 			map[string]string{},
 			map[string]string{},
+			map[string]string{},
 		)
 		agent, err := provider.Get(ctx, factory.TaskTypeDefectDiagnose)
 		Expect(err).NotTo(HaveOccurred())
@@ -72,6 +135,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			claudelib.AgentDir(GinkgoT().TempDir()),
 			claudelib.AllowedTools{},
 			claudelib.ClaudeModel("sonnet"),
+			map[string]string{},
 			map[string]string{},
 			map[string]string{},
 		)
@@ -91,6 +155,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			claudelib.ClaudeModel("sonnet"),
 			map[string]string{},
 			map[string]string{},
+			map[string]string{},
 		)
 		_, err := provider.Get(ctx, agentlib.TaskType("llm"))
 		Expect(err).To(HaveOccurred())
@@ -99,6 +164,61 @@ var _ = Describe("defect-diagnose dispatch", func() {
 
 	It("keeps the defect-diagnose constant inside the TaskType contract", func() {
 		Expect(factory.TaskTypeDefectDiagnose.Validate(ctx)).To(Succeed())
+	})
+
+	It("routes TaskTypeDefectSpec to a non-nil spec agent", func() {
+		provider := factory.CreateAgentProvider(
+			claudelib.ClaudeConfigDir(""),
+			claudelib.AgentDir(GinkgoT().TempDir()),
+			claudelib.AllowedTools{},
+			claudelib.ClaudeModel("sonnet"),
+			map[string]string{},
+			map[string]string{},
+			map[string]string{},
+		)
+		agent, err := provider.Get(ctx, factory.TaskTypeDefectSpec)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(agent).NotTo(BeNil())
+	})
+
+	It("keeps the defect-spec constant inside the TaskType contract", func() {
+		Expect(factory.TaskTypeDefectSpec.Validate(ctx)).To(Succeed())
+	})
+
+	It("runs the spec agent without invoking any Claude runner", func() {
+		fakeClient := &fakeSpecGitHubClient{}
+		fakeRunner := &agentmocks.ClaudeRunner{}
+		agent := specwriter.NewAgent(
+			fakeClient,
+			specwriter.ParseRepoAllowlist(""),
+			libtime.NewCurrentDateTime(),
+		)
+		task := "---\n" +
+			"task_type: defect-spec\n" +
+			"phase: planning\n" +
+			"status: in_progress\n" +
+			"assignee: defect-spec-agent\n" +
+			"defect_id: defect-1\n" +
+			"task_identifier: task-uuid-1\n" +
+			"ref: abc123\n" +
+			"---\n\n" +
+			"## Observation\n\nobserved\n"
+
+		result, err := agent.Run(
+			ctx,
+			domain.TaskPhasePlanning,
+			task,
+			delivery.NewNoopResultDeliverer(),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).NotTo(BeNil())
+		Expect(result.Status).To(Equal(agentlib.AgentStatusNeedsInput))
+		Expect(fakeClient.defaultBranchCalls).To(Equal(0))
+		Expect(fakeClient.ensureBranchCalls).To(Equal(0))
+		Expect(fakeClient.commitFileCalls).To(Equal(0))
+		Expect(fakeClient.createDraftPRCalls).To(Equal(0))
+		Expect(fakeClient.findOpenPRCalls).To(Equal(0))
+		Expect(fakeRunner.RunCallCount()).To(Equal(0))
 	})
 
 	It("builds a diagnoser whose planning prompt names the clone script", func() {

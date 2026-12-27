@@ -37,6 +37,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/push"
 
 	"github.com/bborbe/defect-diagnoser-agent/pkg/factory"
+	"github.com/bborbe/defect-diagnoser-agent/pkg/specwriter"
 )
 
 // agentName is the identity string used for Prometheus metric grouping and logging.
@@ -94,6 +95,12 @@ type application struct {
 
 	PushgatewayURL string `required:"false" arg:"pushgateway-url" env:"PUSHGATEWAY_URL" usage:"Prometheus PushGateway URL"          default:"http://pushgateway:9090"`
 	TaskType       string `required:"false" arg:"task-type"       env:"TASK_TYPE"       usage:"Task type label for metric grouping" default:"unknown"`
+
+	// Stage-2 (defect-spec) emission: GitHub App credentials and repo allowlist.
+	RepoAllowlistRaw        string `required:"false" arg:"repo-allowlist"             env:"REPO_ALLOWLIST"             usage:"Comma-separated github.com/owner/repo allowlist for defect-spec emission"`
+	GitHubAppID             string `required:"false" arg:"github-app-id"              env:"GITHUB_APP_ID"              usage:"GitHub App ID for the defect-spec role"`
+	GitHubAppInstallationID string `required:"false" arg:"github-app-installation-id" env:"GITHUB_APP_INSTALLATION_ID" usage:"GitHub App installation ID for the defect-spec role"`
+	GitHubAppPEM            string `required:"false" arg:"github-app-pem"             env:"GITHUB_APP_PEM"             usage:"GitHub App private key PEM"                                               display:"password"`
 }
 
 func (a *application) Run(ctx context.Context, _ libsentry.Client) error {
@@ -138,27 +145,14 @@ func (a *application) Run(ctx context.Context, _ libsentry.Client) error {
 		)
 	}
 
-	claudeEnv := envparse.KeyValuePairs(a.ClaudeEnvRaw)
-	if claudeEnv == nil {
-		claudeEnv = map[string]string{}
-	}
-	if a.AnthropicBaseURL != "" {
-		claudeEnv["ANTHROPIC_BASE_URL"] = a.AnthropicBaseURL
-	}
-	if a.AnthropicAuthToken != "" {
-		claudeEnv["ANTHROPIC_AUTH_TOKEN"] = a.AnthropicAuthToken
-	}
-	if a.AnthropicModel != "" {
-		claudeEnv["ANTHROPIC_MODEL"] = a.AnthropicModel.String()
-	}
-
 	provider := factory.CreateAgentProvider(
 		a.ClaudeConfigDir,
 		a.AgentDir,
 		claudelib.ParseAllowedTools(a.AllowedToolsRaw),
 		a.AnthropicModel,
-		claudeEnv,
+		a.claudeEnv(),
 		envparse.KeyValuePairs(a.EnvContextRaw),
+		a.stage2Env(),
 	)
 	agent, err := provider.Get(ctx, agentlib.TaskType(a.TaskType))
 	if err != nil {
@@ -176,4 +170,33 @@ func (a *application) Run(ctx context.Context, _ libsentry.Client) error {
 	jobMetrics.RecordRun(result.Status)
 	jobMetrics.RecordDuration(time.Since(start))
 	return agentlib.PrintResult(ctx, result)
+}
+
+// claudeEnv builds the Claude CLI environment from CLAUDE_ENV plus the
+// dedicated Anthropic provider fields.
+func (a *application) claudeEnv() map[string]string {
+	claudeEnv := envparse.KeyValuePairs(a.ClaudeEnvRaw)
+	if claudeEnv == nil {
+		claudeEnv = map[string]string{}
+	}
+	if a.AnthropicBaseURL != "" {
+		claudeEnv["ANTHROPIC_BASE_URL"] = a.AnthropicBaseURL
+	}
+	if a.AnthropicAuthToken != "" {
+		claudeEnv["ANTHROPIC_AUTH_TOKEN"] = a.AnthropicAuthToken
+	}
+	if a.AnthropicModel != "" {
+		claudeEnv["ANTHROPIC_MODEL"] = a.AnthropicModel.String()
+	}
+	return claudeEnv
+}
+
+// stage2Env builds the stage-2 GitHub App credential and allowlist env map.
+func (a *application) stage2Env() map[string]string {
+	return map[string]string{
+		specwriter.EnvGitHubAppID:             a.GitHubAppID,
+		specwriter.EnvGitHubAppInstallationID: a.GitHubAppInstallationID,
+		specwriter.EnvGitHubAppPEM:            a.GitHubAppPEM,
+		specwriter.EnvRepoAllowlist:           a.RepoAllowlistRaw,
+	}
 }

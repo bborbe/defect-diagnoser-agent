@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: Wire the stage-2 `defect-spec` role — GitHub App client, spec writer (branch, single-file commit, draft PR with 422 reuse and idempotent re-runs), deterministic stage-2 agent, and the `defect-spec` dispatch route with `GITHUB_APP_*` and `REPO_ALLOWLIST` env wiring
 - feat: Add the stage-2 spec builder and pre-flight checks in pkg/specwriter, with exported ParseVerdict and ParseFileLine parsers in pkg/verdict
 - feat: Hand off completed High-confidence defect-diagnose tasks to a deterministic stage-2 defect-spec task through the git-rest vault writer
 - refactor: switch vault domain types from github.com/bborbe/vault-cli/pkg/domain to github.com/bborbe/vault/pkg/domain and bump github.com/bborbe/agent to v0.159.1

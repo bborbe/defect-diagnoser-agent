@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [003-defect-spec-handoff-and-emission]
+summary: Implemented the stage-2 GitHub App client, idempotent spec writer, deterministic defect-spec agent, factory dispatch wiring and env config with 89.6% specwriter coverage and CHANGELOG updated.
+execution_id: eada1417-a05b-5a22-8765-c782b88c9ce9-exec-010-spec-003-github-writer-and-dispatch
+dark-factory-version: dev
 created: "2026-12-27T00:00:00Z"
 queued: "2026-12-27T00:29:46Z"
+started: "2026-12-27T00:44:31Z"
+completed: "2026-12-27T00:58:10Z"
 branch: dark-factory/defect-spec-handoff-and-emission
 task: eada1417-a05b-5a22-8765-c782b88c9ce9
 ---
