@@ -412,6 +412,27 @@ var _ = Describe("RunPreflight success", func() {
 		Expect(reader.lastRef).To(Equal(preflightRef))
 		Expect(reader.lastPath).To(Equal(preflightFilePath))
 	})
+
+	It("normalizes a full github.com/owner/repo verdict repo to owner/repo", func() {
+		ctx := context.Background()
+		md, err := agentlib.ParseMarkdown(
+			ctx,
+			fixtureWithField(verdict.FieldRepo, "github.com/bborbe/foo").content(),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		reader := &fakeRepoReader{files: defaultPreflightFiles()}
+		preflight, decision := specwriter.RunPreflight(
+			ctx,
+			md,
+			reader,
+			specwriter.ParseRepoAllowlist(preflightAllowlist),
+		)
+		Expect(decision.Status).To(Equal(agentlib.AgentStatusDone))
+		Expect(preflight).NotTo(BeNil())
+		Expect(preflight.Verdict.Repo).To(Equal(preflightRepo))
+		Expect(reader.calls).To(Equal(1))
+		Expect(reader.lastRepo).To(Equal(preflightRepo))
+	})
 })
 
 var _ = DescribeTable(

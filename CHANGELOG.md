@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: normalize a `github.com/owner/repo` verdict repo to `owner/repo` in pre-flight and every GitHub REST path, so an allowlist-admitted hosted-form repo resolves instead of 404ing
 - fix: redact the GitHub App PEM and the Anthropic auth token at startup — `bborbe/argument` only recognises `display:"hidden"` and `display:"length"`, so `display:"password"` printed the raw value; both fields now use `display:"length"`
 - feat: add the stage-2 spec writer — a High-confidence diagnosis creates a `defect-spec` task and opens a draft PR with an approved `kind: bug` spec; pre-flight failures escalate without a PR
 - feat: Wire the stage-2 `defect-spec` role — GitHub App client, spec writer (branch, single-file commit, draft PR with 422 reuse and idempotent re-runs), deterministic stage-2 agent, and the `defect-spec` dispatch route with `GITHUB_APP_*` and `REPO_ALLOWLIST` env wiring

@@ -282,7 +282,7 @@ func (c *githubAppClient) FileAtRef(
 	if err := c.requireCredentials(ctx); err != nil {
 		return nil, err
 	}
-	endpointPath := "/repos/" + repo + "/contents/" + path
+	endpointPath := "/repos/" + repoSlug(repo) + "/contents/" + path
 	query := url.Values{"ref": []string{ref}}
 	status, body, err := c.request(ctx, http.MethodGet, endpointPath, query, nil, githubAcceptRaw)
 	if err != nil {
@@ -299,7 +299,7 @@ func (c *githubAppClient) DefaultBranch(ctx context.Context, repo string) (strin
 	if err := c.requireCredentials(ctx); err != nil {
 		return "", err
 	}
-	endpointPath := "/repos/" + repo
+	endpointPath := "/repos/" + repoSlug(repo)
 	status, body, err := c.request(ctx, http.MethodGet, endpointPath, nil, nil, githubAcceptJSON)
 	if err != nil {
 		return "", err
@@ -325,7 +325,7 @@ func (c *githubAppClient) EnsureBranch(ctx context.Context, repo, base, branch s
 	if err != nil {
 		return err
 	}
-	branchPath := "/repos/" + repo + "/git/ref/heads/" + branch
+	branchPath := "/repos/" + repoSlug(repo) + "/git/ref/heads/" + branch
 	status, body, err := c.request(ctx, http.MethodGet, branchPath, nil, nil, githubAcceptJSON)
 	if err != nil {
 		return err
@@ -342,7 +342,7 @@ func (c *githubAppClient) EnsureBranch(ctx context.Context, repo, base, branch s
 
 // branchSHA reads the commit sha the base ref points at.
 func (c *githubAppClient) branchSHA(ctx context.Context, repo, base string) (string, error) {
-	basePath := "/repos/" + repo + "/git/ref/heads/" + base
+	basePath := "/repos/" + repoSlug(repo) + "/git/ref/heads/" + base
 	status, body, err := c.request(ctx, http.MethodGet, basePath, nil, nil, githubAcceptJSON)
 	if err != nil {
 		return "", err
@@ -369,7 +369,7 @@ func (c *githubAppClient) createBranchRef(
 	ctx context.Context,
 	repo, branch, sha string,
 ) error {
-	refsPath := "/repos/" + repo + "/git/refs"
+	refsPath := "/repos/" + repoSlug(repo) + "/git/refs"
 	payload := map[string]string{
 		"ref": "refs/heads/" + branch,
 		"sha": sha,
@@ -394,7 +394,7 @@ func (c *githubAppClient) CommitFile(
 	if err := c.requireCredentials(ctx); err != nil {
 		return err
 	}
-	contentsPath := "/repos/" + repo + "/contents/" + path
+	contentsPath := "/repos/" + repoSlug(repo) + "/contents/" + path
 	query := url.Values{"ref": []string{branch}}
 	status, body, err := c.request(ctx, http.MethodGet, contentsPath, query, nil, githubAcceptJSON)
 	if err != nil {
@@ -471,7 +471,7 @@ func (c *githubAppClient) CreateDraftPR(
 	if err := c.requireCredentials(ctx); err != nil {
 		return "", err
 	}
-	pullsPath := "/repos/" + req.Repo + "/pulls"
+	pullsPath := "/repos/" + repoSlug(req.Repo) + "/pulls"
 	payload := map[string]any{
 		"title": req.Title,
 		"head":  req.Branch,
@@ -513,7 +513,7 @@ func (c *githubAppClient) FindOpenPR(
 	if err := c.requireCredentials(ctx); err != nil {
 		return "", err
 	}
-	pullsPath := "/repos/" + repo + "/pulls"
+	pullsPath := "/repos/" + repoSlug(repo) + "/pulls"
 	query := url.Values{
 		"state": []string{"open"},
 		"head":  []string{repoOwner(repo) + ":" + branch},
@@ -542,12 +542,18 @@ func (c *githubAppClient) FindOpenPR(
 	return "", nil
 }
 
+// repoSlug returns the bare "owner/repo" form, stripping a leading
+// "github.com/" host prefix when present, so every REST path stays
+// /repos/<owner>/<repo>/... for a verdict written in either form.
+func repoSlug(repo string) string {
+	return strings.TrimPrefix(repo, githubPrefix)
+}
+
 // repoOwner extracts the owner from "owner/repo" or "github.com/owner/repo".
 func repoOwner(repo string) string {
-	trimmed := strings.TrimPrefix(repo, "github.com/")
-	parts := strings.Split(trimmed, "/")
+	parts := strings.Split(repoSlug(repo), "/")
 	if len(parts) < 2 {
-		return trimmed
+		return repoSlug(repo)
 	}
 	return parts[len(parts)-2]
 }

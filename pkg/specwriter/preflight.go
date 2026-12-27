@@ -62,6 +62,10 @@ func checkVerdictAndObservation(
 	if err != nil {
 		return nil, needsInput(ctx, "preflight verdict: %s", err.Error()), true
 	}
+	// A verdict may write repo as "owner/repo" or "github.com/owner/repo"; the
+	// allowlist admits both. Normalize to the bare form so the pre-flight read,
+	// the built spec and every GitHub REST path use "owner/repo".
+	parsed.Repo = repoSlug(parsed.Repo)
 	if decision, failed := checkConfidence(ctx, parsed); failed {
 		return nil, decision, true
 	}

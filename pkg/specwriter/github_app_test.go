@@ -417,6 +417,29 @@ var _ = Describe("GitHub App client API operations", func() {
 		Expect(reqs[1].header.Get("X-GitHub-Api-Version")).To(Equal("2022-11-28"))
 	})
 
+	It("strips a github.com/ prefix from the repo in the REST path", func() {
+		content := []byte("line one\n")
+		server := newGitHubTestServer(withToken(key, func(
+			w http.ResponseWriter, r *http.Request, _ []byte,
+		) {
+			if r.Method != http.MethodGet ||
+				r.URL.Path != "/repos/"+testRepo+"/contents/pkg/x/y.go" {
+				unexpectedHandler(w, r, nil)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(content)
+		}))
+		DeferCleanup(server.Close)
+		client := newTestClient(githubEnv(), server)
+
+		got, err := client.FileAtRef(ctx, "github.com/"+testRepo, "abc123def", "pkg/x/y.go")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(content))
+		reqs := server.Requests()
+		Expect(reqs[len(reqs)-1].path).To(Equal("/repos/" + testRepo + "/contents/pkg/x/y.go"))
+	})
+
 	It("returns a status error naming method, path and status for FileAtRef", func() {
 		server := newGitHubTestServer(withToken(key, func(
 			w http.ResponseWriter, r *http.Request, _ []byte,
