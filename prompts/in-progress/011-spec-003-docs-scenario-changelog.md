@@ -1,7 +1,8 @@
 ---
-status: draft
+status: approved
 spec: [003-defect-spec-handoff-and-emission]
 created: "2026-12-27T00:00:00Z"
+queued: "2026-12-27T00:37:43Z"
 branch: dark-factory/defect-spec-handoff-and-emission
 task: eada1417-a05b-5a22-8765-c782b88c9ce9
 ---

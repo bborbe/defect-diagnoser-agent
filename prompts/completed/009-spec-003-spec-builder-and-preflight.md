@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [003-defect-spec-handoff-and-emission]
+summary: Added exported ParseVerdict/ParseFileLine wrappers in pkg/verdict and implemented pkg/specwriter with the approved bug-spec builder, repo allowlist, and three pre-flight checks covered by table-driven tests.
+execution_id: eada1417-a05b-5a22-8765-c782b88c9ce9-exec-009-spec-003-spec-builder-and-preflight
+dark-factory-version: dev
 created: "2026-12-27T00:00:00Z"
 queued: "2026-12-27T00:21:45Z"
+started: "2026-12-27T00:36:44Z"
+completed: "2026-12-27T00:44:30Z"
 branch: dark-factory/defect-spec-handoff-and-emission
 task: eada1417-a05b-5a22-8765-c782b88c9ce9
 ---
