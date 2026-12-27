@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: Hand off completed High-confidence defect-diagnose tasks to a deterministic stage-2 defect-spec task through the git-rest vault writer
 - refactor: switch vault domain types from github.com/bborbe/vault-cli/pkg/domain to github.com/bborbe/vault/pkg/domain and bump github.com/bborbe/agent to v0.159.1
 
 ## v0.3.3

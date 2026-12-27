@@ -106,7 +106,13 @@ var _ = Describe("defect-diagnose dispatch", func() {
 		fakeRunner := &agentmocks.ClaudeRunner{}
 		fakeRunner.RunReturns(doneResult("## Plan\n\nservice: checkout\n"), nil)
 		envContext := map[string]string{"service_repo.checkout": "bborbe/foo"}
-		agent := factory.CreateAgentFromRunner(fakeRunner, claudelib.AgentDir(tmp), envContext)
+		writer := newFakeVaultWriter()
+		agent := factory.CreateAgentFromRunner(
+			fakeRunner,
+			claudelib.AgentDir(tmp),
+			envContext,
+			writer,
+		)
 		Expect(agent).NotTo(BeNil())
 
 		taskPath := filepath.Join(GinkgoT().TempDir(), "task.md")
@@ -122,6 +128,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 		Expect(fakeRunner.RunCallCount()).To(BeNumerically(">=", 1))
 		_, prompt := fakeRunner.RunArgsForCall(0)
 		Expect(prompt).To(ContainSubstring("scripts/repo-clone.sh"))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("builds a liveness agent whose prompt carries none of the diagnoser instructions", func() {
