@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [003-defect-spec-handoff-and-emission]
+summary: Documented the stage-2 spec writer, updated the scenario and changelog, and passed make test and make precommit
+execution_id: eada1417-a05b-5a22-8765-c782b88c9ce9-exec-011-spec-003-docs-scenario-changelog
+dark-factory-version: dev
 created: "2026-12-27T00:00:00Z"
 queued: "2026-12-27T00:37:43Z"
+started: "2026-12-27T00:58:10Z"
+completed: "2026-12-27T01:00:06Z"
 branch: dark-factory/defect-spec-handoff-and-emission
 task: eada1417-a05b-5a22-8765-c782b88c9ce9
 ---

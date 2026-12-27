@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: add the stage-2 spec writer — a High-confidence diagnosis creates a `defect-spec` task and opens a draft PR with an approved `kind: bug` spec; pre-flight failures escalate without a PR
 - feat: Wire the stage-2 `defect-spec` role — GitHub App client, spec writer (branch, single-file commit, draft PR with 422 reuse and idempotent re-runs), deterministic stage-2 agent, and the `defect-spec` dispatch route with `GITHUB_APP_*` and `REPO_ALLOWLIST` env wiring
 - feat: Add the stage-2 spec builder and pre-flight checks in pkg/specwriter, with exported ParseVerdict and ParseFileLine parsers in pkg/verdict
 - feat: Hand off completed High-confidence defect-diagnose tasks to a deterministic stage-2 defect-spec task through the git-rest vault writer
