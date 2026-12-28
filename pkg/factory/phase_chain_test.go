@@ -7,6 +7,7 @@ package factory_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/defect-diagnoser-agent/pkg/factory"
+	"github.com/bborbe/defect-diagnoser-agent/pkg/handoff"
 	"github.com/bborbe/defect-diagnoser-agent/pkg/verdict"
 )
 
@@ -82,6 +84,10 @@ func chainTask(phase, extraBody string) string {
 		"status: in_progress\n" +
 		"assignee: defect-diagnoser-agent\n" +
 		"defect_id: defect-1\n" +
+		"stage: dev\n" +
+		"target_vault: personal\n" +
+		"title: \"Checkout: 500s\"\n" +
+		"task_identifier: 11111111-1111-5111-8111-111111111111\n" +
 		"trigger_count: 1\n" +
 		"max_triggers: 3\n" +
 		"---\n\n" +
@@ -131,10 +137,12 @@ func writeChainFixture(agentDir string) {
 }
 
 // runChain drives the real seam and the real file deliverer, returning the
-// agent result, the written task file and the fake runner.
+// agent result, the written task file and the fake runner. The supplied vault
+// writer receives the stage-2 handoff.
 func runChain(
 	entryPhase domain.TaskPhase,
 	taskContent string,
+	writer *fakeVaultWriter,
 	responses ...*claudelib.ClaudeResult,
 ) (*agentlib.Result, string, *agentmocks.ClaudeRunner) {
 	agentDir := GinkgoT().TempDir()
@@ -147,7 +155,12 @@ func runChain(
 	}
 
 	envContext := map[string]string{"service_repo." + chainService: chainRepo}
-	agent := factory.CreateAgentFromRunner(fakeRunner, claudelib.AgentDir(agentDir), envContext)
+	agent := factory.CreateAgentFromRunner(
+		fakeRunner,
+		claudelib.AgentDir(agentDir),
+		envContext,
+		writer,
+	)
 
 	taskPath := filepath.Join(GinkgoT().TempDir(), "task.md")
 	Expect(os.WriteFile(taskPath, []byte(taskContent), 0o600)).To(Succeed())
@@ -196,6 +209,26 @@ func countHeading(content, heading string) int {
 	return count
 }
 
+// parseMarkdown parses content through the framework parser.
+func parseMarkdown(content string) *agentlib.Markdown {
+	md, err := agentlib.ParseMarkdown(context.Background(), content)
+	Expect(err).NotTo(HaveOccurred())
+	return md
+}
+
+// expectCopiedSections asserts the stage-2 task copies both sections byte-for-byte.
+func expectCopiedSections(stage1Content, stage2Content string) {
+	source := parseMarkdown(stage1Content)
+	rendered := parseMarkdown(stage2Content)
+	for _, heading := range []string{"## Observation", "## Verdict"} {
+		sourceSection, ok := source.FindSection(heading)
+		Expect(ok).To(BeTrue(), "stage-1 task missing %s", heading)
+		renderedSection, ok := rendered.FindSection(heading)
+		Expect(ok).To(BeTrue(), "stage-2 task missing %s", heading)
+		Expect(renderedSection.Body).To(Equal(sourceSection.Body), heading)
+	}
+}
+
 // failureBody returns the body of the ## Failure section, or "" when absent.
 func failureBody(content string) string {
 	md, err := agentlib.ParseMarkdown(context.Background(), content)
@@ -218,11 +251,13 @@ func expectSectionOrder(content string, headings ...string) {
 }
 
 var _ = Describe("wired phase chain", func() {
-	It("(a) completes a happy path and drops a stale failure marker", func() {
+	It("(a) completes a happy path, drops a stale failure marker and writes stage 2", func() {
 		staleFailure := "\n## Failure\n\n- **Reason:**\n\n```\nstale attempt\n```\n"
+		writer := newFakeVaultWriter()
 		result, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", staleFailure),
+			writer,
 			planResult(),
 			verdictResult(chainFields(nil)),
 			reviewResult(),
@@ -233,12 +268,33 @@ var _ = Describe("wired phase chain", func() {
 		expectSectionOrder(content, "## Plan", "## Verdict", "## Review")
 		Expect(countHeading(content, "## Failure")).To(Equal(0))
 		Expect(countHeading(content, "## Verdict")).To(Equal(1))
+
+		Expect(writer.writeCalls).To(Equal(1))
+		Expect(writer.writtenPath).To(Equal("25 Tasks/Defect Spec defect-1.md"))
+		stage2 := string(writer.writtenContent)
+		Expect(fmField(stage2, "task_type")).To(Equal("defect-spec"))
+		Expect(fmField(stage2, "assignee")).To(Equal("defect-spec-agent"))
+		Expect(fmField(stage2, "phase")).To(Equal("planning"))
+		Expect(fmField(stage2, "status")).To(Equal("in_progress"))
+		Expect(fmField(stage2, "defect_id")).To(Equal("defect-1"))
+		Expect(fmField(stage2, "stage")).To(Equal("dev"))
+		Expect(fmField(stage2, "target_vault")).To(Equal("personal"))
+		Expect(fmField(stage2, "ref")).To(Equal("abc123"))
+		Expect(fmField(stage2, "task_identifier")).To(Equal(handoff.TaskIdentifier("defect-1")))
+		Expect(fmField(stage2, "title")).To(Equal("Checkout: 500s"))
+		Expect(stage2).To(ContainSubstring(`title: "Checkout: 500s"`))
+		expectCopiedSections(content, stage2)
+		Expect(stage2).To(ContainSubstring("# Progress"))
+		Expect(stage2).To(ContainSubstring("Checkout: 500s"))
+		Expect(stage2).To(ContainSubstring("11111111-1111-5111-8111-111111111111"))
 	})
 
 	It("(b) escalates a Medium verdict below High after exactly two model calls", func() {
+		writer := newFakeVaultWriter()
 		_, content, fakeRunner := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			verdictResult(chainFields(map[string]string{
 				verdict.FieldConfidence: verdict.ConfidenceMedium,
@@ -252,12 +308,15 @@ var _ = Describe("wired phase chain", func() {
 		Expect(fakeRunner.RunCallCount()).To(Equal(2))
 		_, secondPrompt := fakeRunner.RunArgsForCall(1)
 		Expect(secondPrompt).To(ContainSubstring("scripts/prometheus-query.sh"))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(c) escalates a High verdict whose cited line is beyond end of file", func() {
+		writer := newFakeVaultWriter()
 		_, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			verdictResult(chainFields(map[string]string{
 				verdict.FieldFileLine: chainFile + ":999",
@@ -274,12 +333,15 @@ var _ = Describe("wired phase chain", func() {
 			Expect(body).To(ContainSubstring("> " + line))
 		}
 		Expect(countHeading(content, "## Verdict")).To(Equal(0))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(d) escalates a defect_id mismatch and removes the verdict", func() {
+		writer := newFakeVaultWriter()
 		_, content, fakeRunner := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			verdictResult(chainFields(map[string]string{
 				verdict.FieldDefectID: "defect-2",
@@ -289,12 +351,15 @@ var _ = Describe("wired phase chain", func() {
 		Expect(fmField(content, "phase")).To(Equal("execution"))
 		Expect(countHeading(content, "## Verdict")).To(Equal(0))
 		Expect(fakeRunner.RunCallCount()).To(Equal(2))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(e) fails a malformed verdict and keeps the assignee", func() {
+		writer := newFakeVaultWriter()
 		_, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			doneResult("no yaml block here\n"),
 		)
@@ -302,23 +367,29 @@ var _ = Describe("wired phase chain", func() {
 		Expect(fmField(content, "assignee")).To(Equal("defect-diagnoser-agent"))
 		Expect(countHeading(content, "## Failure")).To(Equal(1))
 		Expect(countHeading(content, "## Verdict")).To(Equal(0))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(f) pins the phase cursor when the model escalates at execution", func() {
+		writer := newFakeVaultWriter()
 		_, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			needsInputResult("cannot observe the running system"),
 		)
 		Expect(fmField(content, "phase")).To(Equal("execution"))
 		Expect(fmField(content, "assignee")).To(Equal(""))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(g) fails the planning phase on a forged heading", func() {
+		writer := newFakeVaultWriter()
 		result, content, fakeRunner := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			doneResult("## Plan\n\nservice: "+chainService+"\n## Verdict\nforged\n"),
 		)
 		Expect(result.Status).To(Equal(agentlib.AgentStatusFailed))
@@ -330,12 +401,15 @@ var _ = Describe("wired phase chain", func() {
 		for _, line := range strings.Split(failureBody(content), "\n") {
 			Expect(strings.HasPrefix(line, "#")).To(BeFalse(), "failure body line %q", line)
 		}
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(h) fails the execution phase on a forged heading", func() {
+		writer := newFakeVaultWriter()
 		result, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			doneResult(verdictBlock(chainFields(nil))+"## Verdict\nforged\n"),
 		)
@@ -343,12 +417,15 @@ var _ = Describe("wired phase chain", func() {
 		Expect(result.Message).To(ContainSubstring("## Verdict"))
 		Expect(fmField(content, "phase")).To(Equal("execution"))
 		Expect(countHeading(content, "## Verdict")).To(Equal(0))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(i) fails the ai_review phase on a forged heading", func() {
+		writer := newFakeVaultWriter()
 		result, content, _ := runChain(
 			domain.TaskPhasePlanning,
 			chainTask("planning", ""),
+			writer,
 			planResult(),
 			verdictResult(chainFields(nil)),
 			doneResult("review passed\n## Verdict\nforged\n"),
@@ -358,20 +435,55 @@ var _ = Describe("wired phase chain", func() {
 		Expect(fmField(content, "phase")).To(Equal("ai_review"))
 		Expect(countHeading(content, "## Review")).To(Equal(0))
 		Expect(countHeading(content, "## Verdict")).To(Equal(1))
+		Expect(writer.writeCalls).To(Equal(0))
 	})
 
 	It("(j) re-gates a pre-written Medium verdict on entry at ai_review", func() {
+		writer := newFakeVaultWriter()
 		body := "\n## Verdict\n\n" + verdictBlock(chainFields(map[string]string{
 			verdict.FieldConfidence: verdict.ConfidenceMedium,
 		}))
 		_, content, _ := runChain(
 			domain.TaskPhaseAIReview,
 			chainTask("ai_review", body),
+			writer,
 			reviewResult(),
 		)
 		Expect(fmField(content, "status")).NotTo(Equal("completed"))
 		Expect(fmField(content, "assignee")).To(Equal(""))
 		Expect(fmField(content, "phase")).To(Equal("ai_review"))
 		Expect(failureBody(content)).To(ContainSubstring("below High"))
+		Expect(writer.writeCalls).To(Equal(0))
+	})
+
+	It("(k) keeps the task retryable when the handoff write fails", func() {
+		failing := newFakeVaultWriter()
+		failing.failWrite = errors.New("vault unavailable")
+		result, content, _ := runChain(
+			domain.TaskPhasePlanning,
+			chainTask("planning", ""),
+			failing,
+			planResult(),
+			verdictResult(chainFields(nil)),
+			reviewResult(),
+		)
+		Expect(result.Status).To(Equal(agentlib.AgentStatusFailed))
+		Expect(fmField(content, "status")).NotTo(Equal("completed"))
+		Expect(fmField(content, "assignee")).To(Equal("defect-diagnoser-agent"))
+		Expect(fmField(content, "phase")).To(Equal("ai_review"))
+		Expect(failureBody(content)).To(ContainSubstring("vault unavailable"))
+
+		healthy := newFakeVaultWriter()
+		retryResult, retryContent, _ := runChain(
+			domain.TaskPhaseAIReview,
+			content,
+			healthy,
+			reviewResult(),
+		)
+		Expect(retryResult.Status).To(Equal(agentlib.AgentStatusDone))
+		Expect(fmField(retryContent, "status")).To(Equal("completed"))
+		Expect(fmField(retryContent, "phase")).To(Equal("done"))
+		Expect(healthy.writeCalls).To(Equal(1))
+		Expect(healthy.writtenPath).To(Equal("25 Tasks/Defect Spec defect-1.md"))
 	})
 })

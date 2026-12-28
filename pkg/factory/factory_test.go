@@ -10,6 +10,7 @@ import (
 	agentlib "github.com/bborbe/agent"
 	claudelib "github.com/bborbe/agent/claude"
 	libkafka "github.com/bborbe/kafka"
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -31,6 +32,8 @@ var _ = Describe("CreateAgentProvider", func() {
 			claudelib.ClaudeModel("sonnet"),
 			map[string]string{},
 			map[string]string{},
+			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 	})
 
@@ -88,7 +91,9 @@ var _ = Describe("CreateAgentProvider", func() {
 		})
 
 		It("error message contains the sorted accepted-types list", func() {
-			Expect(err.Error()).To(ContainSubstring("[defect-diagnose healthcheck oauth-probe]"))
+			Expect(err.Error()).To(
+				ContainSubstring("[defect-diagnose defect-spec healthcheck oauth-probe]"),
+			)
 		})
 	})
 })

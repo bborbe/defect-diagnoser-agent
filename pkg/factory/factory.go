@@ -21,7 +21,9 @@ import (
 	libtime "github.com/bborbe/time"
 	"github.com/bborbe/vault/pkg/domain"
 
+	"github.com/bborbe/defect-diagnoser-agent/pkg/handoff"
 	"github.com/bborbe/defect-diagnoser-agent/pkg/prompts"
+	"github.com/bborbe/defect-diagnoser-agent/pkg/specwriter"
 	"github.com/bborbe/defect-diagnoser-agent/pkg/verdict"
 )
 
@@ -31,6 +33,10 @@ const serviceName = "defect-diagnoser-agent"
 // stage 1 of the defect lane. It is not exported by github.com/bborbe/agent,
 // so it is declared here.
 const TaskTypeDefectDiagnose agentlib.TaskType = "defect-diagnose"
+
+// TaskTypeDefectSpec is stage 2 of the defect lane: the deterministic
+// spec writer. It is not exported by github.com/bborbe/agent.
+const TaskTypeDefectSpec agentlib.TaskType = "defect-spec"
 
 // CreateClaudeRunner constructs a ClaudeRunner pre-configured with tools,
 // model, working directory, and CLI environment.
@@ -90,6 +96,13 @@ func CreateFileResultDeliverer(filePath string) agentlib.ResultDeliverer {
 	)
 }
 
+// CreateVaultWriter builds the git-rest vault writer from the CLAUDE_ENV
+// map. GIT_REST_URL is required; an absent or empty value yields a writer
+// whose operations fail with a named error.
+func CreateVaultWriter(claudeEnv map[string]string) handoff.VaultWriter {
+	return handoff.NewGitRestVaultClient(claudeEnv["GIT_REST_URL"])
+}
+
 // CreateAgent assembles the full 3-phase claude agent. Each phase has its own
 // step and instructions: planning writes ## Plan, execution writes ## Verdict
 // and ai_review writes ## Review, then advances to done.
@@ -105,17 +118,20 @@ func CreateAgent(
 		CreateClaudeRunner(claudeConfigDir, agentDir, allowedTools, model, claudeEnv),
 		agentDir,
 		envContext,
+		CreateVaultWriter(claudeEnv),
 	)
 }
 
 // CreateAgentFromRunner builds the 3-phase claude agent given a pre-constructed
-// ClaudeRunner and the agent directory (whose repos/ subdirectory is the clone
-// root the verdict gate reads). Used by CreateAgentProvider to share one runner
-// across the domain agent and the healthcheck-Claude liveness agent.
+// ClaudeRunner, the agent directory (whose repos/ subdirectory is the clone
+// root the verdict gate reads) and the vault writer used for the stage-2
+// handoff. Used by CreateAgentProvider to share one runner across the domain
+// agent and the healthcheck-Claude liveness agent.
 func CreateAgentFromRunner(
 	runner claudelib.ClaudeRunner,
 	agentDir claudelib.AgentDir,
 	envContext map[string]string,
+	vaultWriter handoff.VaultWriter,
 ) *agentlib.Agent {
 	gate := verdict.NewGate(envContext, filepath.Join(string(agentDir), "repos"))
 	planningStep := claudelib.NewAgentStep(claudelib.AgentStepConfig{
@@ -145,7 +161,10 @@ func CreateAgentFromRunner(
 	return agentlib.NewAgent(
 		agentlib.NewPhase(domain.TaskPhasePlanning, verdict.NewPlanningStep(planningStep)),
 		agentlib.NewPhase(domain.TaskPhaseExecution, verdict.NewExecutionStep(executionStep, gate)),
-		agentlib.NewPhase(domain.TaskPhaseAIReview, verdict.NewAIReviewStep(aiReviewStep, gate)),
+		agentlib.NewPhase(
+			domain.TaskPhaseAIReview,
+			handoff.NewStep(verdict.NewAIReviewStep(aiReviewStep, gate), vaultWriter),
+		),
 	)
 }
 
@@ -153,9 +172,11 @@ func CreateAgentFromRunner(
 // Returns lib.AgentProvider — main.go calls Get(ctx, taskType) to select the
 // appropriate *Agent. Pure plumbing; no conditional, no error.
 //
-// TaskTypeDefectDiagnose routes to the 3-phase diagnoser. TaskTypeHealthcheck
-// and TaskTypeOAuthProbe (transition alias) both route to the shared
-// healthcheck-Claude liveness agent, reusing the same ClaudeRunner.
+// TaskTypeDefectDiagnose routes to the 3-phase diagnoser. TaskTypeDefectSpec
+// routes to the deterministic stage-2 spec writer (no Claude runner), built
+// from the GitHub App credentials and REPO_ALLOWLIST in stage2Env.
+// TaskTypeHealthcheck and TaskTypeOAuthProbe (transition alias) both route to
+// the shared healthcheck-Claude liveness agent, reusing the same ClaudeRunner.
 func CreateAgentProvider(
 	claudeConfigDir claudelib.ClaudeConfigDir,
 	agentDir claudelib.AgentDir,
@@ -163,12 +184,18 @@ func CreateAgentProvider(
 	model claudelib.ClaudeModel,
 	claudeEnv map[string]string,
 	envContext map[string]string,
+	stage2Env map[string]string,
+	currentDateTime libtime.CurrentDateTimeGetter,
 ) agentlib.AgentProvider {
 	runner := CreateClaudeRunner(claudeConfigDir, agentDir, allowedTools, model, claudeEnv)
-	diagnoser := CreateAgentFromRunner(runner, agentDir, envContext)
+	diagnoser := CreateAgentFromRunner(runner, agentDir, envContext, CreateVaultWriter(claudeEnv))
 	livenessAgent := healthcheck.NewAgent(healthcheck.NewClaudeStep(runner))
+	stage2Client := specwriter.NewGitHubAppClient(stage2Env, currentDateTime)
+	stage2Allowlist := specwriter.ParseRepoAllowlist(stage2Env[specwriter.EnvRepoAllowlist])
+	specAgent := specwriter.NewAgent(stage2Client, stage2Allowlist, currentDateTime)
 	return agentlib.NewAgentProvider(serviceName, map[agentlib.TaskType]*agentlib.Agent{
 		TaskTypeDefectDiagnose:       diagnoser,
+		TaskTypeDefectSpec:           specAgent,
 		agentlib.TaskTypeHealthcheck: livenessAgent,
 		agentlib.TaskTypeOAuthProbe:  livenessAgent,
 	})

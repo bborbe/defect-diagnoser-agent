@@ -2,6 +2,8 @@
 
 **Stage 1 of the defect lane** ([[Defect Lane Task Chain]]). Takes a `task_type: defect-diagnose` task — the operator's `## Observation` of a misbehaving service, with no diagnosis attached — and writes a `## Verdict` with a root cause and a `file:line`, verified against the running system rather than inferred from source.
 
+The same binary also serves **stage 2 — defect spec writer**: after a `confidence: High` diagnosis it creates a `task_type: defect-spec` task for `assignee: defect-spec-agent` and opens a draft pull request with an approved `kind: bug` spec. See [`docs/stage-2-spec-writer.md`](docs/stage-2-spec-writer.md).
+
 - **Input:** `## Observation` (operator's words only — no root cause, component or `file:line`)
 - **Output:** `## Verdict` yaml block — `defect_id`, `service`, `repo`, `file:line`, `root_cause`, `recommended_fix`, `evidence`, `confidence`
 - **Observes (read-only, in order):** task files → Prometheus (Kubernetes API reads, deferred — see NEXT-DIRECTIONS v2)
@@ -115,6 +117,7 @@ Admin endpoints:
 
 ## Related
 
+- [`docs/stage-2-spec-writer.md`](docs/stage-2-spec-writer.md) — stage-2 `defect-spec` task contract, pre-flight checks and draft-PR emission
 - `pkg/prompts/` — embedded prompts (`workflow.md`, `output-format.md`)
 - `agent/.claude/CLAUDE.md` — default agent guardrails
 - `docs/observation-scripts.md` — contract for the read-only observation scripts

@@ -2,7 +2,9 @@ module github.com/bborbe/defect-diagnoser-agent
 
 go 1.27.5
 
-tool github.com/maxbrunsfeld/counterfeiter/v6
+tool (
+	github.com/maxbrunsfeld/counterfeiter/v6
+)
 
 require (
 	github.com/bborbe/agent v0.159.1
@@ -14,6 +16,7 @@ require (
 	github.com/bborbe/time v1.27.33
 	github.com/bborbe/vault v0.7.0
 	github.com/golang/glog v1.2.5
+	github.com/google/uuid v1.6.0
 	github.com/onsi/ginkgo/v2 v2.40.2
 	github.com/onsi/gomega v1.47.4
 	github.com/prometheus/client_golang v1.25.0
@@ -53,7 +56,6 @@ require (
 	github.com/google/gnostic-models v0.7.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/hashicorp/go-uuid v1.0.4 // indirect
 	github.com/jcmturner/aescts/v2 v2.0.0 // indirect
