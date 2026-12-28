@@ -10,6 +10,7 @@ import (
 	agentlib "github.com/bborbe/agent"
 	claudelib "github.com/bborbe/agent/claude"
 	libkafka "github.com/bborbe/kafka"
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -32,6 +33,7 @@ var _ = Describe("CreateAgentProvider", func() {
 			map[string]string{},
 			map[string]string{},
 			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 	})
 

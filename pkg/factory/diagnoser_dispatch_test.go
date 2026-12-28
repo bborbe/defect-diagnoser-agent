@@ -123,6 +123,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			map[string]string{},
 			map[string]string{},
 			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 		agent, err := provider.Get(ctx, factory.TaskTypeDefectDiagnose)
 		Expect(err).NotTo(HaveOccurred())
@@ -138,6 +139,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			map[string]string{},
 			map[string]string{},
 			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 		healthcheckAgent, err := provider.Get(ctx, agentlib.TaskTypeHealthcheck)
 		Expect(err).NotTo(HaveOccurred())
@@ -156,6 +158,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			map[string]string{},
 			map[string]string{},
 			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 		_, err := provider.Get(ctx, agentlib.TaskType("llm"))
 		Expect(err).To(HaveOccurred())
@@ -175,6 +178,7 @@ var _ = Describe("defect-diagnose dispatch", func() {
 			map[string]string{},
 			map[string]string{},
 			map[string]string{},
+			libtime.NewCurrentDateTime(),
 		)
 		agent, err := provider.Get(ctx, factory.TaskTypeDefectSpec)
 		Expect(err).NotTo(HaveOccurred())

@@ -185,13 +185,14 @@ func CreateAgentProvider(
 	claudeEnv map[string]string,
 	envContext map[string]string,
 	stage2Env map[string]string,
+	currentDateTime libtime.CurrentDateTimeGetter,
 ) agentlib.AgentProvider {
 	runner := CreateClaudeRunner(claudeConfigDir, agentDir, allowedTools, model, claudeEnv)
 	diagnoser := CreateAgentFromRunner(runner, agentDir, envContext, CreateVaultWriter(claudeEnv))
 	livenessAgent := healthcheck.NewAgent(healthcheck.NewClaudeStep(runner))
-	stage2Client := specwriter.NewGitHubAppClient(stage2Env)
+	stage2Client := specwriter.NewGitHubAppClient(stage2Env, currentDateTime)
 	stage2Allowlist := specwriter.ParseRepoAllowlist(stage2Env[specwriter.EnvRepoAllowlist])
-	specAgent := specwriter.NewAgent(stage2Client, stage2Allowlist, libtime.NewCurrentDateTime())
+	specAgent := specwriter.NewAgent(stage2Client, stage2Allowlist, currentDateTime)
 	return agentlib.NewAgentProvider(serviceName, map[agentlib.TaskType]*agentlib.Agent{
 		TaskTypeDefectDiagnose:       diagnoser,
 		TaskTypeDefectSpec:           specAgent,

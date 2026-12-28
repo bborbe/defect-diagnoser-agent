@@ -153,6 +153,7 @@ func (a *application) Run(ctx context.Context, _ libsentry.Client) error {
 		a.claudeEnv(),
 		envparse.KeyValuePairs(a.EnvContextRaw),
 		a.stage2Env(),
+		libtime.NewCurrentDateTime(),
 	)
 	agent, err := provider.Get(ctx, agentlib.TaskType(a.TaskType))
 	if err != nil {

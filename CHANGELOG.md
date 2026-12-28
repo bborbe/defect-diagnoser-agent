@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: inject `libtime.CurrentDateTimeGetter` into the GitHub App client instead of calling `time.Now()`, so the token-refresh path is testable; the factory now receives its clock from `main` instead of constructing one
 - fix: normalize a `github.com/owner/repo` verdict repo to `owner/repo` in pre-flight and every GitHub REST path, so an allowlist-admitted hosted-form repo resolves instead of 404ing
 - fix: redact the GitHub App PEM and the Anthropic auth token at startup — `bborbe/argument` only recognises `display:"hidden"` and `display:"length"`, so `display:"password"` printed the raw value; both fields now use `display:"length"`
 - feat: add the stage-2 spec writer — a High-confidence diagnosis creates a `defect-spec` task and opens a draft PR with an approved `kind: bug` spec; pre-flight failures escalate without a PR

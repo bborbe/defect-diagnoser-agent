@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/bborbe/errors"
+	libtime "github.com/bborbe/time"
 )
 
 const (
@@ -40,31 +41,43 @@ const (
 // NewGitHubAppClient constructs a GitHubClient from the GitHub App env map
 // (GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, GITHUB_APP_PEM). A missing
 // credential yields a client whose operations fail with a named error.
-func NewGitHubAppClient(env map[string]string) GitHubClient {
-	return newGitHubAppClient(env, githubAPIBaseURL, &http.Client{Timeout: githubHTTPTimeout})
+func NewGitHubAppClient(
+	env map[string]string,
+	currentDateTime libtime.CurrentDateTimeGetter,
+) GitHubClient {
+	return newGitHubAppClient(
+		env,
+		githubAPIBaseURL,
+		&http.Client{Timeout: githubHTTPTimeout},
+		currentDateTime,
+	)
 }
 
-// newGitHubAppClient is the test seam accepting a custom base URL and client.
+// newGitHubAppClient is the test seam accepting a custom base URL, client and
+// clock.
 func newGitHubAppClient(
 	env map[string]string,
 	baseURL string,
 	httpClient *http.Client,
+	currentDateTime libtime.CurrentDateTimeGetter,
 ) GitHubClient {
 	return &githubAppClient{
-		appID:          env[EnvGitHubAppID],
-		installationID: env[EnvGitHubAppInstallationID],
-		pemKey:         env[EnvGitHubAppPEM],
-		baseURL:        strings.TrimRight(baseURL, "/"),
-		httpClient:     httpClient,
+		appID:           env[EnvGitHubAppID],
+		installationID:  env[EnvGitHubAppInstallationID],
+		pemKey:          env[EnvGitHubAppPEM],
+		baseURL:         strings.TrimRight(baseURL, "/"),
+		httpClient:      httpClient,
+		currentDateTime: currentDateTime,
 	}
 }
 
 type githubAppClient struct {
-	appID          string
-	installationID string
-	pemKey         string
-	baseURL        string
-	httpClient     *http.Client
+	appID           string
+	installationID  string
+	pemKey          string
+	baseURL         string
+	httpClient      *http.Client
+	currentDateTime libtime.CurrentDateTimeGetter
 
 	tokenMu     sync.Mutex
 	token       string
@@ -94,7 +107,8 @@ func (c *githubAppClient) installationToken(ctx context.Context) (string, error)
 	}
 	c.tokenMu.Lock()
 	defer c.tokenMu.Unlock()
-	if c.token != "" && time.Now().Add(tokenRefreshMargin).Before(c.tokenExpiry) {
+	if c.token != "" &&
+		c.currentDateTime.Now().Time().Add(tokenRefreshMargin).Before(c.tokenExpiry) {
 		return c.token, nil
 	}
 	jwt, err := c.signJWT(ctx)
@@ -144,7 +158,7 @@ func (c *githubAppClient) signJWT(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", errors.Wrapf(ctx, err, "marshal jwt header")
 	}
-	now := time.Now()
+	now := c.currentDateTime.Now().Time()
 	payload, err := json.Marshal(map[string]any{
 		"iss": c.appID,
 		"iat": now.Add(-jwtIssuedSkew).Unix(),

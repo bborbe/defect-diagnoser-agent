@@ -4,14 +4,19 @@
 
 package specwriter
 
-import "net/http"
+import (
+	"net/http"
 
-// NewGitHubAppClientForTest exposes the base-URL and HTTP-client seams to the
-// external test package. Test-only; not compiled into production.
+	libtime "github.com/bborbe/time"
+)
+
+// NewGitHubAppClientForTest exposes the base-URL, HTTP-client and clock seams
+// to the external test package. Test-only; not compiled into production.
 func NewGitHubAppClientForTest(
 	env map[string]string,
 	baseURL string,
 	httpClient *http.Client,
+	currentDateTime libtime.CurrentDateTimeGetter,
 ) GitHubClient {
-	return newGitHubAppClient(env, baseURL, httpClient)
+	return newGitHubAppClient(env, baseURL, httpClient, currentDateTime)
 }

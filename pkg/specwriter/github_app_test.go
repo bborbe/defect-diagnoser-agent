@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -122,7 +123,15 @@ func githubEnv() map[string]string {
 }
 
 func newTestClient(env map[string]string, server *githubTestServer) specwriter.GitHubClient {
-	return specwriter.NewGitHubAppClientForTest(env, server.URL(), server.Client())
+	return newTestClientWithClock(env, server, libtime.NewCurrentDateTime())
+}
+
+func newTestClientWithClock(
+	env map[string]string,
+	server *githubTestServer,
+	clock libtime.CurrentDateTimeGetter,
+) specwriter.GitHubClient {
+	return specwriter.NewGitHubAppClientForTest(env, server.URL(), server.Client(), clock)
 }
 
 func unexpectedHandler(w http.ResponseWriter, r *http.Request, _ []byte) {
@@ -374,6 +383,36 @@ var _ = Describe("GitHub App client API operations", func() {
 			}
 		}
 		Expect(tokenRequests).To(Equal(1))
+	})
+
+	It("re-exchanges the installation token once the injected clock passes expiry", func() {
+		server := newGitHubTestServer(withToken(key, func(
+			w http.ResponseWriter, r *http.Request, _ []byte,
+		) {
+			if !requireAPIHeaders(w, r, "application/vnd.github+json") {
+				return
+			}
+			writeJSONResponse(w, http.StatusOK, map[string]string{"default_branch": "master"})
+		}))
+		DeferCleanup(server.Close)
+		clock := libtime.NewCurrentDateTime()
+		client := newTestClientWithClock(githubEnv(), server, clock)
+
+		_, err := client.DefaultBranch(ctx, testRepo)
+		Expect(err).NotTo(HaveOccurred())
+
+		clock.SetNow(libtime.DateTime(time.Now().Add(2 * time.Hour)))
+
+		_, err = client.DefaultBranch(ctx, testRepo)
+		Expect(err).NotTo(HaveOccurred())
+
+		tokenRequests := 0
+		for _, req := range server.Requests() {
+			if req.path == testTokenPath {
+				tokenRequests++
+			}
+		}
+		Expect(tokenRequests).To(Equal(2))
 	})
 
 	It("reads a file at ref as raw bytes after exchanging the JWT", func() {
